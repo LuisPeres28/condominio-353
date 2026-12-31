@@ -188,7 +188,7 @@ function opcoesMes(atual){
 /* ---------- ecrãs ---------- */
 function desenhar(){
   topo();
-  if(!visao){ $("#app").innerHTML = `<section>Este email ainda não tem acesso. Fala com o administrador.</section>`; return; }
+  if(!visao){ $("#app").innerHTML = `<section>A tua conta está criada, mas o administrador ainda não aprovou o acesso. Pede-lhe que aprove o teu email.</section>`; return; }
   const admin = visao.papel === "admin";
   if(!admin) separador = "resumo";
   const tabs = admin ? [["resumo","Resumo"],["tratar",`Por tratar (${porTratar().length})`],["movimentos","Movimentos"],["importar","Importar extrato"],["definicoes","Definições"]] : [];
@@ -437,7 +437,7 @@ function definicoes(){
     ${estado.fracoes.map(f=>`<tr data-fr="${f.id}"><td>${esc(f.nome)}</td><td><input data-quota size="8" inputmode="decimal" value="${esc(String(quota(f,ano)||"").replace(".",","))}" aria-label="Quota de ${esc(f.nome)}"></td><td><input data-titular size="28" value="${esc(f.titular)}" aria-label="Proprietário de ${esc(f.nome)}"></td></tr>`).join("")}</table></div>
     <div class="linha"><label>Dinheiro que havia na conta a 1 de janeiro de ${INICIO} (€) <input id="saldo0" size="10" inputmode="decimal" value="${esc(String(estado.saldoInicial).replace(".",","))}"></label></div>
     <button class="p" id="guardarDef">Guardar</button></section>
-  ${online ? `<section><h2>Quem tem acesso</h2><p class="nota">Primeiro cria o utilizador no Supabase; depois diz aqui o que pode ver.</p>
+  ${online ? `<section><h2>Quem tem acesso</h2><p class="nota">A pessoa cria a conta na app, em Ainda não tenho conta. Depois escreve aqui o email dela, escolhe o andar e carrega em Dar acesso.</p>
     <table>${estado.acessos.map(a=>`<tr><td>${esc(a.email)}</td><td>${esc(a.papel)}</td><td>${esc(estado.fracoes.find(f=>f.id===a.fracao)?.nome||"")}</td><td>${a.papel==="admin"?"":`<button data-tirar="${esc(a.email)}">Tirar acesso</button>`}</td></tr>`).join("")}</table>
     <form id="acesso" class="linha"><input type="email" name="email" required placeholder="Email"><input type="hidden" name="papel" value="proprietario">
     <select name="fracao">${estado.fracoes.map(f=>`<option value="${f.id}">${esc(f.nome)}</option>`).join("")}</select><button>Dar acesso</button></form></section>`
@@ -446,7 +446,7 @@ function definicoes(){
 function mudarAdmin(){
   const c = estado.condominio || {};
   if(online) return `<section><h2>Mudar de administrador</h2>
-    <p class="nota">Primeiro cria o utilizador da pessoa nova no Supabase. Depois de confirmares, deixas de poder alterar as contas.</p>
+    <p class="nota">Primeiro a pessoa nova cria a conta na app. Depois de confirmares, deixas de poder alterar as contas.</p>
     <form id="novoAdmin" class="linha"><label>Nome <input name="nome" required></label><label>Email <input type="email" name="email" required></label>
     <button>Passar a administração</button></form></section>
     <section><h2>Cópia de segurança</h2><p class="nota">As contas já ficam guardadas na internet. Isto guarda uma cópia extra num ficheiro, neste computador.</p><button class="p" id="baixarCopia">Guardar cópia de tudo</button></section>`;
@@ -810,6 +810,12 @@ document.addEventListener("submit", async ev => {
     } catch(e){ avisar("Não foi possível: " + e.message); }
   } else if(ev.target.id === "acesso"){
     gravar(async () => ok(await sb.from("acessos").upsert({email:d.email.trim().toLowerCase(), papel:d.papel, fracao:d.fracao})));
+  } else if(ev.target.id === "criar"){
+    if(d.senha !== d.repete) return avisar("As duas palavras-passe não são iguais.");
+    const {data, error} = await sb.auth.signUp({email:d.email.trim().toLowerCase(), password:d.senha});
+    if(error) return avisar(/already/i.test(error.message) ? "Esse email já tem conta. Usa Entrar." : "Não foi possível criar a conta: " + error.message);
+    if(!data.session) return avisar("A conta ficou por confirmar. Fala com o administrador.");
+    await carregar(); desenhar();
   } else if(ev.target.id === "entrar"){
     const {error} = await sb.auth.signInWithPassword({email:d.email, password:d.senha});
     if(error) return avisar("Email ou palavra-passe errados.");
@@ -824,7 +830,8 @@ document.addEventListener("submit", async ev => {
       sb = supabase.createClient(CONFIG.url, CONFIG.chave);
       const {data} = await sb.auth.getSession();
       if(!data.session){
-        $("#app").innerHTML = `<section><h2>Entrar</h2><form id="entrar" class="linha"><input type="email" name="email" required placeholder="Email" autocomplete="username"><input type="password" name="senha" required placeholder="Palavra-passe" autocomplete="current-password"><button class="p">Entrar</button></form></section>`;
+        $("#app").innerHTML = `<section><h2>Entrar</h2><form id="entrar" class="linha"><input type="email" name="email" required placeholder="Email" autocomplete="username"><input type="password" name="senha" required placeholder="Palavra-passe" autocomplete="current-password"><button class="p">Entrar</button></form></section>
+        <section><details><summary>Ainda não tenho conta</summary><p class="nota">Escreve o teu email e inventa uma palavra-passe (pelo menos 8 caracteres). Depois o administrador aprova o teu acesso.</p><form id="criar" class="linha"><input type="email" name="email" required placeholder="Email" autocomplete="username"><input type="password" name="senha" required minlength="8" placeholder="Palavra-passe nova" autocomplete="new-password"><input type="password" name="repete" required minlength="8" placeholder="Repete a palavra-passe" autocomplete="new-password"><button class="p">Criar conta</button></form></details></section>`;
         return;
       }
     }
