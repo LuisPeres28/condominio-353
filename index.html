@@ -448,7 +448,8 @@ function mudarAdmin(){
   if(online) return `<section><h2>Mudar de administrador</h2>
     <p class="nota">Primeiro cria o utilizador da pessoa nova no Supabase. Depois de confirmares, deixas de poder alterar as contas.</p>
     <form id="novoAdmin" class="linha"><label>Nome <input name="nome" required></label><label>Email <input type="email" name="email" required></label>
-    <button>Passar a administração</button></form></section>`;
+    <button>Passar a administração</button></form></section>
+    <section><h2>Cópia de segurança</h2><p class="nota">As contas já ficam guardadas na internet. Isto guarda uma cópia extra num ficheiro, neste computador.</p><button class="p" id="baixarCopia">Guardar cópia de tudo</button></section>`;
   return `<section><h2>Mudar de administrador</h2>
     <p><b>Quem sai:</b> escreve o nome de quem entra e guarda a cópia. Envia esse ficheiro à pessoa nova.</p>
     <form id="passar" class="linha"><label>Nome do novo administrador <input name="nome" value="${esc(c.administrador)}" required></label><button class="p">Guardar cópia de tudo</button></form>
@@ -703,6 +704,13 @@ document.addEventListener("click", async ev => {
   }
   else if(b.dataset.tirar){
     perguntar("Tirar o acesso a "+b.dataset.tirar+"?", "Sim, tirar").then(sim => { if(sim) gravar(async () => ok(await sb.from("acessos").delete().eq("email",b.dataset.tirar))); });
+  }
+  else if(b.id === "baixarCopia"){
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(estado)], {type:"application/json"}));
+    a.download = `condominio-copia-${new Date().toLocaleDateString("sv")}.json`;
+    a.click();
+    avisar("Cópia guardada na pasta Transferências.");
   }
   else if(b.id === "usarCopia"){
     const nova = copiaLida; copiaLida = null; aviso = "Cópia carregada.";
