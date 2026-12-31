@@ -440,14 +440,15 @@ function definicoes(){
   ${online ? `<section><h2>Quem tem acesso</h2><p class="nota">A pessoa cria a conta na app, em Ainda não tenho conta. Depois escreve aqui o email dela, escolhe o andar e carrega em Dar acesso.</p>
     <table>${estado.acessos.map(a=>`<tr><td>${esc(a.email)}</td><td>${esc(a.papel)}</td><td>${esc(estado.fracoes.find(f=>f.id===a.fracao)?.nome||"")}</td><td>${a.papel==="admin"?"":`<button data-tirar="${esc(a.email)}">Tirar acesso</button>`}</td></tr>`).join("")}</table>
     <form id="acesso" class="linha"><input type="email" name="email" required placeholder="Email"><input type="hidden" name="papel" value="proprietario">
-    <select name="fracao">${estado.fracoes.map(f=>`<option value="${f.id}">${esc(f.nome)}</option>`).join("")}</select><button>Dar acesso</button></form></section>`
+    <select name="fracao">${estado.fracoes.map(f=>`<option value="${f.id}">${esc(f.nome)}</option>`).join("")}</select><button>Dar acesso</button></form>
+    <form id="meuAndar" class="linha"><label>O andar do administrador <select name="fracao" required><option value="">— escolher —</option>${estado.fracoes.map(f=>`<option value="${f.id}" ${estado.acessos.find(a=>a.papel==="admin")?.fracao===f.id?"selected":""}>${esc(f.nome)}</option>`).join("")}</select></label><button>Guardar andar</button></form></section>`
   : ""}${mudarAdmin()}`;
 }
 function mudarAdmin(){
   const c = estado.condominio || {};
   if(online) return `<section><h2>Mudar de administrador</h2>
-    <p class="nota">Primeiro a pessoa nova cria a conta na app. Depois de confirmares, deixas de poder alterar as contas.</p>
-    <form id="novoAdmin" class="linha"><label>Nome <input name="nome" required></label><label>Email <input type="email" name="email" required></label>
+    <p class="nota">A pessoa nova tem de já ter acesso como proprietário. Ao passar, cada um continua com o mesmo email: ela passa a administrar e tu ficas proprietário do teu andar.</p>
+    <form id="novoAdmin" class="linha"><label>Nome <input name="nome" required></label><label>Quem vai administrar <select name="email" required><option value="">— escolher —</option>${estado.acessos.filter(a=>a.papel!=="admin").map(a=>`<option value="${esc(a.email)}">${esc(estado.fracoes.find(f=>f.id===a.fracao)?.nome||"")} · ${esc(a.email)}</option>`).join("")}</select></label>
     <button>Passar a administração</button></form></section>
     <section><h2>Cópia de segurança</h2><p class="nota">As contas já ficam guardadas na internet. Isto guarda uma cópia extra num ficheiro, neste computador.</p><button class="p" id="baixarCopia">Guardar cópia de tudo</button></section>`;
   return `<section><h2>Mudar de administrador</h2>
@@ -798,6 +799,7 @@ document.addEventListener("submit", async ev => {
   } else if(ev.target.id === "novoAdmin"){
     const email = d.email.trim().toLowerCase(), eu = (await sb.auth.getUser()).data.user.email.toLowerCase();
     if(email === eu) return avisar("Esse é o teu email.");
+    if(!estado.acessos.find(a=>a.email===eu)?.fracao) return avisar("Primeiro escolhe o teu andar, em Quem tem acesso, para não ficares sem acesso.");
     if(!await perguntar(`Passar a administração a ${email}? Deixas de poder alterar as contas.`, "Sim, passar")) return;
     const minha = estado.acessos.find(a=>a.email===eu)?.fracao;
     try {
@@ -809,7 +811,11 @@ document.addEventListener("submit", async ev => {
       location.reload();
     } catch(e){ avisar("Não foi possível: " + e.message); }
   } else if(ev.target.id === "acesso"){
-    gravar(async () => ok(await sb.from("acessos").upsert({email:d.email.trim().toLowerCase(), papel:d.papel, fracao:d.fracao})));
+    const email = d.email.trim().toLowerCase();
+    if(estado.acessos.some(a=>a.email===email && a.papel==="admin")) return avisar("Esse é o email do administrador. Já tem acesso a tudo.");
+    gravar(async () => ok(await sb.from("acessos").upsert({email, papel:d.papel, fracao:d.fracao})));
+  } else if(ev.target.id === "meuAndar"){
+    gravar(async () => ok(await sb.from("acessos").update({fracao:d.fracao}).eq("papel","admin")));
   } else if(ev.target.id === "criar"){
     if(d.senha !== d.repete) return avisar("As duas palavras-passe não são iguais.");
     const {data, error} = await sb.auth.signUp({email:d.email.trim().toLowerCase(), password:d.senha});
