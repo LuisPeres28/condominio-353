@@ -102,7 +102,8 @@ async function carregar(){
     sb.from("config").select("*").single(),
     sb.from("acessos").select("*").order("email")]);
   const cfg = ok(c);
-  estado = { fracoes:ok(f), movimentos:m, saldoInicial:Number(cfg.saldo_inicial), condominio:cfg,
+  const pedidos = ok(await sb.rpc("pedidos")) || [];
+  estado = { pedidos, fracoes:ok(f), movimentos:m, saldoInicial:Number(cfg.saldo_inicial), condominio:cfg,
              acessos:ok(a) };
 }
 // O Supabase devolve no máximo 1000 linhas de cada vez.
@@ -191,7 +192,7 @@ function desenhar(){
   if(!visao){ $("#app").innerHTML = `<section>A tua conta está criada, mas o administrador ainda não aprovou o acesso. Pede-lhe que aprove o teu email.</section>`; return; }
   const admin = visao.papel === "admin";
   if(!admin) separador = "resumo";
-  const tabs = admin ? [["resumo","Resumo"],["tratar",`Por tratar (${porTratar().length})`],["movimentos","Movimentos"],["importar","Importar extrato"],["definicoes","Definições"]] : [];
+  const tabs = admin ? [["resumo","Resumo"],["tratar",`Por tratar (${porTratar().length})`],["movimentos","Movimentos"],["importar","Importar extrato"],["definicoes",`Definições${estado.pedidos?.length ? ` (${estado.pedidos.length})` : ""}`]] : [];
   $("#app").innerHTML =
     (online ? "" : `<div class="aviso">Modo de experiência: o que escreveres fica só neste navegador e ainda ninguém mais vê.</div>`) +
     (tabs.length ? `<nav>${tabs.map(([k,t])=>`<button data-sep="${k}" aria-current="${k===separador}">${t}</button>`).join("")}</nav>` : "") +
@@ -437,7 +438,8 @@ function definicoes(){
     ${estado.fracoes.map(f=>`<tr data-fr="${f.id}"><td>${esc(f.nome)}</td><td><input data-quota size="8" inputmode="decimal" value="${esc(String(quota(f,ano)||"").replace(".",","))}" aria-label="Quota de ${esc(f.nome)}"></td><td><input data-titular size="28" value="${esc(f.titular)}" aria-label="Proprietário de ${esc(f.nome)}"></td></tr>`).join("")}</table></div>
     <div class="linha"><label>Dinheiro que havia na conta a 1 de janeiro de ${INICIO} (€) <input id="saldo0" size="10" inputmode="decimal" value="${esc(String(estado.saldoInicial).replace(".",","))}"></label></div>
     <button class="p" id="guardarDef">Guardar</button></section>
-  ${online ? `<section><h2>Quem tem acesso</h2><p class="nota">A pessoa cria a conta na app, em Ainda não tenho conta. Depois escreve aqui o email dela, escolhe o andar e carrega em Dar acesso.</p>
+  ${online && estado.pedidos?.length ? `<section><h2>Pedidos de acesso</h2><p class="nota">Antes de aprovar, confirma com o vizinho que foi ele que criou a conta.</p>
+    <table>${estado.pedidos.map(p=>`<tr><td>${esc(p.email)}</td><td><select data-andar aria-label="Andar">${estado.fracoes.map(f=>`<option value="${f.id}" ${p.fracao===f.id?"selected":""}>${esc(f.nome)}</option>`).join("")}</select></td><td><button class="p" data-aprovar="${esc(p.email)}">Aprovar</button></td></tr>`).join("")}</table></section>` : ""}${online ? `<section><h2>Quem tem acesso</h2><p class="nota">Quem cria conta na app aparece em Pedidos de acesso, e só tens de carregar em Aprovar.</p>
     <table>${estado.acessos.map(a=>`<tr><td>${esc(a.email)}</td><td>${esc(a.papel)}</td><td>${esc(estado.fracoes.find(f=>f.id===a.fracao)?.nome||"")}</td><td>${a.papel==="admin"?"":`<button data-tirar="${esc(a.email)}">Tirar acesso</button>`}</td></tr>`).join("")}</table>
     <form id="acesso" class="linha"><input type="email" name="email" required placeholder="Email"><input type="hidden" name="papel" value="proprietario">
     <select name="fracao">${estado.fracoes.map(f=>`<option value="${f.id}">${esc(f.nome)}</option>`).join("")}</select><button>Dar acesso</button></form>
@@ -713,6 +715,10 @@ document.addEventListener("click", async ev => {
     a.click();
     avisar("Cópia guardada na pasta Transferências.");
   }
+  else if(b.dataset.aprovar){
+    const email = b.dataset.aprovar.toLowerCase(), fracao = b.closest("tr").querySelector("[data-andar]").value;
+    gravar(async () => ok(await sb.from("acessos").upsert({email, papel:"proprietario", fracao})));
+  }
   else if(b.id === "usarCopia"){
     const nova = copiaLida; copiaLida = null; aviso = "Cópia carregada.";
     gravar(async () => { estado = nova; });
@@ -818,7 +824,7 @@ document.addEventListener("submit", async ev => {
     gravar(async () => ok(await sb.from("acessos").update({fracao:d.fracao}).eq("papel","admin")));
   } else if(ev.target.id === "criar"){
     if(d.senha !== d.repete) return avisar("As duas palavras-passe não são iguais.");
-    const {data, error} = await sb.auth.signUp({email:d.email.trim().toLowerCase(), password:d.senha});
+    const {data, error} = await sb.auth.signUp({email:d.email.trim().toLowerCase(), password:d.senha, options:{data:{fracao:d.fracao}}});
     if(error) return avisar(/already/i.test(error.message) ? "Esse email já tem conta. Usa Entrar." : "Não foi possível criar a conta: " + error.message);
     if(!data.session) return avisar("A conta ficou por confirmar. Fala com o administrador.");
     await carregar(); desenhar();
@@ -837,7 +843,7 @@ document.addEventListener("submit", async ev => {
       const {data} = await sb.auth.getSession();
       if(!data.session){
         $("#app").innerHTML = `<section><h2>Entrar</h2><form id="entrar" class="linha"><input type="email" name="email" required placeholder="Email" autocomplete="username"><input type="password" name="senha" required placeholder="Palavra-passe" autocomplete="current-password"><button class="p">Entrar</button></form></section>
-        <section><details><summary>Ainda não tenho conta</summary><p class="nota">Escreve o teu email e inventa uma palavra-passe (pelo menos 8 caracteres). Depois o administrador aprova o teu acesso.</p><form id="criar" class="linha"><input type="email" name="email" required placeholder="Email" autocomplete="username"><input type="password" name="senha" required minlength="8" placeholder="Palavra-passe nova" autocomplete="new-password"><input type="password" name="repete" required minlength="8" placeholder="Repete a palavra-passe" autocomplete="new-password"><button class="p">Criar conta</button></form></details></section>`;
+        <section><details><summary>Ainda não tenho conta</summary><p class="nota">Escreve o teu email e inventa uma palavra-passe (pelo menos 8 caracteres), guarda-a bem e escolhe o teu andar. Depois o administrador aprova o teu acesso.</p><form id="criar" class="linha"><input type="email" name="email" required placeholder="Email" autocomplete="username"><input type="password" name="senha" required minlength="8" placeholder="Palavra-passe nova" autocomplete="new-password"><input type="password" name="repete" required minlength="8" placeholder="Repete a palavra-passe" autocomplete="new-password"><select name="fracao" required aria-label="O meu andar"><option value="">— o meu andar —</option>${FRACOES.map(([id,nome])=>`<option value="${id}">${esc(nome)}</option>`).join("")}</select><button class="p">Criar conta</button></form></details></section>`;
         return;
       }
     }
