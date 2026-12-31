@@ -78,9 +78,6 @@ let importacao = null;
 let aviso = "";
 const abertos = {};
 let copiaLida = null;
-// Conta única dos proprietários: só vê. A app já sabe o email, a pessoa só escreve a palavra-passe.
-const PROPRIETARIOS = "proprietarios@example.com";
-let partilhada = false;
 let reciboDe = null, forma = "Transferência bancária";
 
 /* ---------- dados ---------- */
@@ -105,13 +102,8 @@ async function carregar(){
     sb.from("config").select("*").single(),
     sb.from("acessos").select("*").order("email")]);
   const cfg = ok(c);
-  const acessos = ok(a);
-  if(!acessos.some(x=>x.email===PROPRIETARIOS)){
-    const linha = {email:PROPRIETARIOS, papel:"proprietario", fracao:f.data[0].id};
-    ok(await sb.from("acessos").insert(linha)); acessos.push(linha);
-  }
   estado = { fracoes:ok(f), movimentos:m, saldoInicial:Number(cfg.saldo_inicial), condominio:cfg,
-             acessos };
+             acessos:ok(a) };
 }
 // O Supabase devolve no máximo 1000 linhas de cada vez.
 async function lerMovimentos(){
@@ -213,7 +205,7 @@ function topo(){
     h = `Ver como <select id="verComo">${op("admin","Administrador")}${estado.fracoes.map(f =>
       op("proprietario:"+f.id,"Proprietário · "+f.nome)).join("")}</select>`;
   } else if(online && visao !== undefined){
-    h = `<b>Entraste como ${visao?.papel==="admin"?"Administrador":"Proprietário"}</b> ${partilhada ? "" : `<button id="senha">Mudar palavra-passe</button> `}<button id="sair">Sair</button>`;
+    h = `<b>Entraste como ${visao?.papel==="admin"?"Administrador":"Proprietário"}</b> <button id="senha">Mudar palavra-passe</button> <button id="sair">Sair</button>`;
   }
   $("#topo").innerHTML = h;
 }
@@ -446,7 +438,7 @@ function definicoes(){
     <div class="linha"><label>Dinheiro que havia na conta a 1 de janeiro de ${INICIO} (€) <input id="saldo0" size="10" inputmode="decimal" value="${esc(String(estado.saldoInicial).replace(".",","))}"></label></div>
     <button class="p" id="guardarDef">Guardar</button></section>
   ${online ? `<section><h2>Quem tem acesso</h2><p class="nota">Primeiro cria o utilizador no Supabase; depois diz aqui o que pode ver.</p>
-    <table>${estado.acessos.map(a=>a.email===PROPRIETARIOS ? `<tr><td colspan="4">Todos os proprietários (uma só palavra-passe)</td></tr>` : `<tr><td>${esc(a.email)}</td><td>${esc(a.papel)}</td><td>${esc(estado.fracoes.find(f=>f.id===a.fracao)?.nome||"")}</td><td>${a.papel==="admin"?"":`<button data-tirar="${esc(a.email)}">Tirar acesso</button>`}</td></tr>`).join("")}</table>
+    <table>${estado.acessos.map(a=>`<tr><td>${esc(a.email)}</td><td>${esc(a.papel)}</td><td>${esc(estado.fracoes.find(f=>f.id===a.fracao)?.nome||"")}</td><td>${a.papel==="admin"?"":`<button data-tirar="${esc(a.email)}">Tirar acesso</button>`}</td></tr>`).join("")}</table>
     <form id="acesso" class="linha"><input type="email" name="email" required placeholder="Email"><input type="hidden" name="papel" value="proprietario">
     <select name="fracao">${estado.fracoes.map(f=>`<option value="${f.id}">${esc(f.nome)}</option>`).join("")}</select><button>Dar acesso</button></form></section>`
   : ""}${mudarAdmin()}`;
@@ -821,12 +813,6 @@ document.addEventListener("submit", async ev => {
   } else if(ev.target.id === "entrar"){
     const {error} = await sb.auth.signInWithPassword({email:d.email, password:d.senha});
     if(error) return avisar("Email ou palavra-passe errados.");
-    partilhada = false;
-    await carregar(); desenhar();
-  } else if(ev.target.id === "entrarProp"){
-    const {error} = await sb.auth.signInWithPassword({email:PROPRIETARIOS, password:d.senha});
-    if(error) return avisar("Palavra-passe errada.");
-    partilhada = true;
     await carregar(); desenhar();
   }
 });
@@ -837,10 +823,8 @@ document.addEventListener("submit", async ev => {
       await carregarScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
       sb = supabase.createClient(CONFIG.url, CONFIG.chave);
       const {data} = await sb.auth.getSession();
-      partilhada = data.session?.user.email === PROPRIETARIOS;
       if(!data.session){
-        $("#app").innerHTML = `<section><h2>Proprietários</h2><form id="entrarProp" class="linha"><input type="password" name="senha" required placeholder="Palavra-passe" aria-label="Palavra-passe dos proprietários" autocomplete="current-password"><button class="p">Entrar</button></form></section>
-        <section><details><summary>Sou o administrador</summary><form id="entrar" class="linha"><input type="email" name="email" required placeholder="Email" autocomplete="username"><input type="password" name="senha" required placeholder="Palavra-passe" autocomplete="current-password"><button class="p">Entrar</button></form></details></section>`;
+        $("#app").innerHTML = `<section><h2>Entrar</h2><form id="entrar" class="linha"><input type="email" name="email" required placeholder="Email" autocomplete="username"><input type="password" name="senha" required placeholder="Palavra-passe" autocomplete="current-password"><button class="p">Entrar</button></form></section>`;
         return;
       }
     }
