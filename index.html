@@ -41,6 +41,16 @@
   nav { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
   nav button[aria-current=true] { background:#22352b; color:#fff; }
   @media print { header,nav,.aviso,button,.so-ecra { display:none !important; } body { background:#fff; } button.cel { display:inline !important; border:0; } }
+  /* no telemóvel, cada pagamento é um cartão, para o mês ficar à vista */
+  @media (max-width:640px) {
+    table.cartoes, table.cartoes tbody, table.cartoes tr, table.cartoes td { display:block; width:auto; }
+    table.cartoes tr:first-child { display:none; }
+    table.cartoes tr { padding:8px 0; border-bottom:3px solid var(--linha); }
+    table.cartoes td { border:0; padding:3px 0; }
+    table.cartoes td[data-l] { display:flex; gap:8px; align-items:center; }
+    table.cartoes td[data-l]::before { content:attr(data-l); flex:0 0 80px; font-size:.85rem; opacity:.7; }
+    table.cartoes td[data-l] > * { flex:1; min-width:0; }
+  }
   dialog.pergunta { border:1px solid var(--linha); border-radius:12px; padding:20px; max-width:380px; font:inherit; }
   dialog.pergunta::backdrop { background:rgba(0,0,0,.45); }
   dialog.pergunta p { margin:0 0 16px; white-space:pre-line; font-size:17px; }
@@ -248,17 +258,17 @@ function resumo(){
 }
 
 // O administrador emenda ali mesmo. O valor e a data do que vem do banco não mudam.
-function listaAdmin(entradas, filtro){
-  const l = estado.movimentos.filter(m => (entradas ? m.valor > 0 : m.valor < 0) && m.data.startsWith(String(ano)) && (!filtro || filtro(m))).sort((a,b)=>b.data.localeCompare(a.data));
+function listaAdmin(entradas, filtro, todos){
+  const l = estado.movimentos.filter(m => (entradas ? m.valor > 0 : m.valor < 0) && (todos || m.data.startsWith(String(ano))) && (!filtro || filtro(m))).sort((a,b)=>b.data.localeCompare(a.data));
   if(!l.length) return `<p class="nota">Ainda não há nada registado.</p>`;
-  return `<p><b>Já está tudo guardado.</b> Para emendar, muda o que está escrito e carrega em Guardar.</p><div class="rolar"><table>
+  return `<p><b>Já está tudo guardado.</b> Para emendar, muda o que está escrito e carrega em Guardar.</p><div class="rolar"><table class="cartoes">
   <tr><th>Data</th><th>O que é</th><th>Mês</th><th>Nota (todos veem)</th><th>Valor (€)</th><th></th></tr>
   ${l.map(m => { const fixo = m.descricao === "Escrito à mão" || m.descricao === "Marcado à mão" ? "" : "disabled";
-    return `<tr data-mov="${esc(m.id)}"><td><input type="date" data-data value="${m.data}" min="${INICIO}-01-01" aria-label="Data" ${fixo}></td>
-    <td>${escolha(m)}</td>
-    <td><select data-ref aria-label="Mês a que se refere">${opcoesMes(m.mes)}</select></td>
-    <td><input data-nota value="${esc(m.nota)}" aria-label="Nota"></td>
-    <td><input data-valor size="7" inputmode="decimal" value="${Math.abs(m.valor).toFixed(2).replace(".",",")}" aria-label="Valor" ${fixo}></td>
+    return `<tr data-mov="${esc(m.id)}"><td data-l="Data"><input type="date" data-data value="${m.data}" min="${INICIO}-01-01" aria-label="Data" ${fixo}></td>
+    <td data-l="O que é">${escolha(m)}</td>
+    <td data-l="Mês"><select data-ref aria-label="Mês a que se refere">${opcoesMes(m.mes)}</select></td>
+    <td data-l="Nota"><input data-nota value="${esc(m.nota)}" aria-label="Nota"></td>
+    <td data-l="Valor (€)"><input data-valor size="7" inputmode="decimal" value="${Math.abs(m.valor).toFixed(2).replace(".",",")}" aria-label="Valor" ${fixo}></td>
     <td><button class="p" data-emendar disabled>Guardado ✔</button> <button data-apagar>Apagar</button>${m.categoria==="Quota" ? ` <button data-recibo>Recibo</button>` : ""}</td></tr>`; }).join("")}
   </table></div>`;
 }
@@ -416,8 +426,13 @@ function registar(){
     </form>`)}${aviso ? `<p class="pago" role="status">${esc(aviso)}</p>` : ""}</section>`;
 }
 function movimentos(){
+  const nome = m => estado.fracoes.find(f=>f.id===m.fracao)?.nome || m.categoria || "Por classificar";
+  const ordem = m => { const i = estado.fracoes.findIndex(f=>f.id===m.fracao); return i < 0 ? 99 : i; };
+  const todos = [...estado.movimentos].sort((a,b)=>ordem(a)-ordem(b) || b.data.localeCompare(a.data));
+  const grupos = [...new Set(todos.map(nome))].map(g => { const l = todos.filter(m=>nome(m)===g);
+    return `<details data-lista="m-${esc(g)}" ${abertos["m-"+g]?"open":""} style="border-bottom:1px solid var(--linha)"><summary style="cursor:pointer;padding:10px 0"><b>${esc(g)}</b> (${l.length}): ${eur(l.reduce((t,m)=>t+Math.abs(cent(m.valor)),0)/100)}</summary>${[true,false].filter(e=>l.some(m=>(m.valor>0)===e)).map(e=>listaAdmin(e, m=>nome(m)===g, true)).join("")}</details>`; }).join("");
   return registar() + `
-  <section><h2>Todos os movimentos</h2>${estado.movimentos.length ? tabelaMovs([...estado.movimentos].sort((a,b)=>b.data.localeCompare(a.data))) : `<p class="nota">Ainda não há movimentos.</p>`}</section>`;
+  <section><h2>Todos os movimentos</h2>${todos.length ? `<p class="nota">Carrega numa linha para ver cada pagamento e o mês a que se refere.</p>${grupos}` : `<p class="nota">Ainda não há movimentos.</p>`}</section>`;
 }
 
 function importar(){
