@@ -873,5 +873,6 @@ document.addEventListener("submit", async ev => {
   } catch(e){ $("#app").textContent = "Não foi possível abrir: " + e.message; }
 })();
 </script>
+<script>if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
 </body>
 </html>
