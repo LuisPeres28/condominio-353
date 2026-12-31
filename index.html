@@ -319,17 +319,14 @@ function entradas(){
 }
 function despesas(doAno, porCat){
   if(!doAno.length) return `<p class="nota">Ainda não há despesas registadas.</p>`;
-  const daCat = c => doAno.filter(d=>(d.categoria||"Por classificar")===c).sort((a,b)=>a.data.localeCompare(b.data));
-  // o mês a que se refere; sem mês, a data em que foi paga
-  const meses = c => [...new Set(daCat(c).map(d=>d.mes ? nomeDoMes(d.mes) : dataPT(d.data)))].join(", ");
-  const notas = c => [...new Set(daCat(c).filter(d=>d.nota).map(d=>d.nota))].map(n => {
-    const datas = [...new Set(daCat(c).filter(d=>d.nota===n).map(d=>dataPT(d.data)))];
-    return esc(datas.length <= 3 ? datas.join(", ")+": "+n : n);
-  }).join("<br>");
-  return `<table><tr><th>O que é</th><th>Quando</th><th class="n">Total</th></tr>${Object.entries(porCat).map(([c,v])=>`<tr><td>${esc(c)}${notas(c) ? `<div class="nota">${notas(c)}</div>` : ""}</td><td>${esc(meses(c))}</td><td class="n">${eur(v/100)}</td></tr>`).join("")}
-    <tr><th>Total</th><th></th><th class="n">${eur(Object.values(porCat).reduce((a,b)=>a+b,0)/100)}</th></tr></table>
-  <details data-lista="despesas" ${abertos.despesas?"open":""}><summary style="cursor:pointer;padding:10px 0">Ver uma a uma${visao.papel==="admin"?" ou emendar":""} (${doAno.length})</summary>
-  ${visao.papel==="admin" ? listaAdmin(false) : `<div class="rolar"><table>${doAno.map(d=>`<tr><td>${dataPT(d.data)}</td><td>${esc(d.categoria||"Por classificar")}</td><td>${esc(nomeDoMes(d.mes))}</td><td>${esc(d.nota)}</td><td class="n">${eur(-d.valor)}</td></tr>`).join("")}</table></div>`}</details>`;
+  // cada despesa aparece uma só vez; um tipo com várias fica numa linha que abre
+  const daCat = c => doAno.filter(d=>(d.categoria||"Por classificar")===c).sort((a,b)=>b.data.localeCompare(a.data));
+  const linha = (d, titulo) => `<tr><td style="white-space:nowrap">${dataPT(d.data)}</td><td>${titulo ? `<b>${esc(titulo)}</b>` : ""}<div class="nota">${esc([d.nota, nomeDoMes(d.mes)].filter(Boolean).join(" · "))}</div></td><td class="n">${eur(-d.valor)}</td></tr>`;
+  const blocos = Object.entries(porCat).map(([c,v]) => { const l = daCat(c);
+    if(l.length === 1) return `<table>${linha(l[0], c)}</table>`;
+    return `<details data-lista="d-${esc(c)}" ${abertos["d-"+c]?"open":""}><summary style="cursor:pointer;padding:10px 0"><b>${esc(c)}</b> (${l.length}): ${eur(v/100)}</summary><table>${l.map(d=>linha(d)).join("")}</table></details>`; }).join("");
+  return `${blocos}<p><b>Total: ${eur(Object.values(porCat).reduce((a,b)=>a+b,0)/100)}</b></p>
+  ${visao.papel==="admin" ? `<details data-lista="despesas" ${abertos.despesas?"open":""}><summary style="cursor:pointer;padding:10px 0">Corrigir ou apagar uma despesa</summary>${listaAdmin(false)}</details>` : ""}`;
 }
 function historico(){
   const l = visao.historico || [];
