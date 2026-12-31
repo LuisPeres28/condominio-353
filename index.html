@@ -334,12 +334,14 @@ function despesas(doAno, porCat){
 function historico(){
   const l = visao.historico || [];
   const dizer = m => `${m.categoria || "Por classificar"}${m.fracao ? " " + (visao.fracoes.find(f=>f.id===m.fracao)?.nome || "") : ""}, ${eur(Math.abs(m.valor))} de ${dataPT(m.data)}${m.mes ? " (" + nomeDoMes(m.mes) + ")" : ""}`;
+  const deQue = h => { const m = h.depois || h.antes; return visao.fracoes.find(x=>x.id===m.fracao)?.nome || m.categoria || "Por classificar"; };
+  const linha = h => `<tr><td>${esc(new Date(h.quando).toLocaleString("pt-PT"))}</td><td><b>${esc(h.acao)}</b></td><td>${
+    h.acao === "Alterado" ? `antes: ${esc(dizer(h.antes))}<br>depois: ${esc(dizer(h.depois))}` : esc(dizer(h.depois || h.antes))}</td></tr>`;
+  const grupos = () => [...new Set(l.map(deQue))].map(g => { const linhas = l.filter(h=>deQue(h)===g);
+    return `<details data-lista="h-${esc(g)}" ${abertos["h-"+g]?"open":""}><summary style="cursor:pointer;padding:10px 0">${esc(g)} (${linhas.length})</summary><div class="rolar"><table>${linhas.map(linha).join("")}</table></div></details>`; }).join("");
   return `<section>${fechado("historico", "Histórico de alterações", `
     <p class="nota">Tudo o que foi registado, alterado ou apagado. Não dá para apagar daqui.</p>
-    ${l.length ? `<div class="rolar"><table>${l.map(h =>
-      `<tr><td>${esc(new Date(h.quando).toLocaleString("pt-PT"))}</td><td><b>${esc(h.acao)}</b></td><td>${
-        h.acao === "Alterado" ? `antes: ${esc(dizer(h.antes))}<br>depois: ${esc(dizer(h.depois))}` : esc(dizer(h.depois || h.antes))}</td></tr>`).join("")}</table></div>`
-    : `<p class="nota">Ainda não há nada.</p>`}`)}</section>`;
+    ${l.length ? grupos() : `<p class="nota">Ainda não há nada.</p>`}`)}</section>`;
 }
 // Só o título à vista; o resto aparece quando se carrega nele.
 function fechado(chave, titulo, conteudo){
